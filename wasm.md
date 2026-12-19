@@ -178,3 +178,136 @@ wasm-pack build --target web
 - pkg/hello_wasm.d.ts — объявления типов TypeScript для публичного JavaScript API
 
 Суффикс bg означает внутренний бинарник пакета. JavaScript-код приложения будет импортировать hellowasm.js, и уже связующий код загрузит `.wasm`.
+
+## Создание web-приложения, которое будет вызывать Rust-компонент
+
+Web-приложение будет использовать Vite, что потребует установки Node.js:
+
+```shell
+sudo apt install nodejs
+```
+
+Далее в папке `pkg/` создаём подпапку web-сайта:
+
+```shell
+mkdir site
+```
+
+>ВНИМАНИЕ! На самом деле, нужно было создавать папки pkg и site на одном уровне. В статье на это указывается, но после инструкций о создании файлов
+
+В папке site необходимо добавить четыре файла web-приложения:
+
+```shell
+cd site
+touch package.json
+touch index.html
+touch main.js
+touch vite.config.js
+```
+
+Файл "site/package.json" указывает наличие зависимости Vite:
+
+```json
+{
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "vite build" },
+  "devDependencies": { "vite": "8.3.5" }
+}
+```
+
+Минимальный HTML - находится в "site/index.html":
+
+```html
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>hello, wasm-bindgen</title>
+  </head>
+  <body>
+    <h1>hello, wasm-bindgen</h1>
+
+    <label>
+      Имя:
+      <input id="name" value="World" />
+    </label>
+    <button id="go">greet()</button>
+
+    <pre id="out">Ожидаем инициализацию...</pre>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
+```
+
+Привязка wasm-кода осуществляется в "site/main.js":
+
+```js
+import init, { greet, add } from "../pkg/hello_wasm.js";
+
+const out = document.getElementById("out");
+const nameInput = document.getElementById("name");
+const go = document.getElementById("go");
+
+await init();
+out.textContent = `wasm initialized: ${add(2, 3)}`;
+
+go.addEventListener("click", () => {
+  out.textContent += `\n${greet(nameInput.value || "World")}`;
+});
+```
+
+Дополнительные настройки в файле "site/vite.config.js":
+
+```js
+import { fileURLToPath } from "node:url";
+
+export default {
+  base: "./",
+  server: { fs: { allow: [fileURLToPath(new URL("..", import.meta.url))] } },
+};
+```
+
+Сборка приложения осуществляется с помощью **npm**, поставить который можно командой:
+
+```shell
+sudo apt install npm
+```
+
+Установка зависимостей и сборка проекта осуществляется из папки `pkg/`:
+
+```shell
+npm --prefix site install
+npm --prefix site run build
+npm --prefix site run dev
+```
+
+При сборке проекта возникла ошибка в файле `/pkg/site/main.js`. Причина ошибки - в разных структурах файлов. В конце статьи указывается, что site и pkg находятся на одном уровне, а я сделал site дочерним подкаталогов pkg.
+
+Было в оригинальной статье:
+
+```js
+import init, { greet, add } from "../pkg/hello_wasm.js";
+```
+
+Корректировка с моей структурой:
+
+```js
+import init, { greet, add } from "../hello_wasm.js";
+```
+
+Выполнил сборку из папки `pkg/`:
+
+```shell
+npm --prefix site run build
+```
+
+Запускается приложение в отладочном режиме:
+
+```shell
+npm --prefix site run dev
+```
+
+Далее приложение можно окрыть в браузере и проверить взаимодействие.
